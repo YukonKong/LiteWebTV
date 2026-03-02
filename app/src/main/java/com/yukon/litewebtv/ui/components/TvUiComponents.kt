@@ -1,11 +1,6 @@
 package com.yukon.litewebtv.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -21,15 +16,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -49,6 +41,16 @@ val NeonBrush = Brush.linearGradient(
     colors = listOf(NeonPurple, NeonRed, NeonPink)
 )
 
+// 静态的高级深色紫红渐变，直接取代高耗能的呼吸灯与遮罩图层
+val StaticAuraBrush = Brush.radialGradient(
+    colors = listOf(
+        Color(0xFF3A0040), // 暗紫红中心
+        Color(0xFF150020), // 深邃紫过渡
+        PureBlack          // 纯黑边缘
+    ),
+    radius = 1200f
+)
+
 @Composable
 fun OsdTitle(
     isVisible: Boolean,
@@ -56,8 +58,8 @@ fun OsdTitle(
 ) {
     AnimatedVisibility(
         visible = isVisible,
-        enter = fadeIn(animationSpec = tween(500)),
-        exit = fadeOut(animationSpec = tween(800))
+        enter = fadeIn(animationSpec = tween(300)), // 缩短动画时间，提升响应干脆感
+        exit = fadeOut(animationSpec = tween(500))
     ) {
         Box(
             modifier = Modifier
@@ -86,67 +88,26 @@ fun LoadingCurtain(
 ) {
     AnimatedVisibility(
         visible = isVisible,
-        enter = slideInVertically(initialOffsetY = { -it }, animationSpec = tween(500)),
-        exit = slideOutVertically(targetOffsetY = { -it }, animationSpec = tween(600))
+        enter = slideInVertically(initialOffsetY = { -it }, animationSpec = tween(400)),
+        exit = slideOutVertically(targetOffsetY = { -it }, animationSpec = tween(400))
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(PureBlack),
-            contentAlignment = Alignment.Center
+                .background(PureBlack)
         ) {
-            val infiniteTransition = rememberInfiniteTransition()
-
-            val scalePrimary by infiniteTransition.animateFloat(
-                initialValue = 1.2f, targetValue = 2.5f,
-                animationSpec = infiniteRepeatable(tween(2500, easing = FastOutSlowInEasing), RepeatMode.Reverse)
-            )
-            val scaleSecondary by infiniteTransition.animateFloat(
-                initialValue = 0.8f, targetValue = 1.8f,
-                animationSpec = infiniteRepeatable(tween(3000, easing = FastOutSlowInEasing), RepeatMode.Reverse)
-            )
-            val alpha by infiniteTransition.animateFloat(
-                initialValue = 0.5f, targetValue = 1.0f,
-                animationSpec = infiniteRepeatable(tween(2500, easing = FastOutSlowInEasing), RepeatMode.Reverse)
-            )
-
-            Box(
-                modifier = Modifier
-                    .size(450.dp)
-                    .scale(scalePrimary)
-                    .alpha(alpha)
-                    .background(
-                        brush = Brush.radialGradient(
-                            colors = listOf(NeonPink.copy(alpha = 0.8f), NeonRed.copy(alpha = 0.4f), Color.Transparent)
-                        ),
-                        shape = CircleShape
-                    )
-            )
-
-            Box(
-                modifier = Modifier
-                    .size(600.dp)
-                    .scale(scaleSecondary)
-                    .alpha(alpha * 0.8f)
-                    .background(
-                        brush = Brush.radialGradient(
-                            colors = listOf(NeonPurple.copy(alpha = 0.6f), Color.Transparent)
-                        ),
-                        shape = CircleShape
-                    )
-            )
-
+            // 【性能优化 1】：完全静态的高级感径向渐变背景，0 性能损耗
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0x99000000))
+                    .background(brush = StaticAuraBrush)
             )
 
             Column(
+                modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                // 【核心修改】：给软件名称增加半透明磨砂底板和霓虹边框
                 Box(
                     modifier = Modifier
                         .background(DarkFrostedBackground, shape = RoundedCornerShape(16.dp))
@@ -156,7 +117,7 @@ fun LoadingCurtain(
                 ) {
                     Text(
                         text = "LITE WEB TV",
-                        fontSize = 56.sp, // 稍微缩放以适应外框
+                        fontSize = 56.sp,
                         fontWeight = FontWeight.Black,
                         letterSpacing = 12.sp,
                         style = TextStyle(
@@ -198,7 +159,6 @@ fun LoadingCurtain(
                 )
             }
 
-            // 【核心修改】：在幕布的最右下角增加开源仓库说明文字
             Text(
                 text = "开源仓库Github/Gitee：YukonKong/LiteWebTV",
                 fontSize = 12.sp,
@@ -259,7 +219,8 @@ fun ChannelSidebar(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(16.dp)
                 ) {
-                    itemsIndexed(channels) { index, channel ->
+                    // 【性能优化 2】：强制加入唯一 key，阻止 Compose 在滑动时进行全局重组计算
+                    itemsIndexed(items = channels, key = { _, channel -> channel.name }) { index, channel ->
                         var isFocused by remember { mutableStateOf(false) }
 
                         Box(
@@ -339,7 +300,8 @@ fun ProgramSidebar(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         contentPadding = PaddingValues(16.dp)
                     ) {
-                        itemsIndexed(programs) { index, program ->
+                        // 【性能优化 2】：强制加入唯一 key（利用时间和标题组合防止重复）
+                        itemsIndexed(items = programs, key = { _, program -> "${program.time}_${program.title}" }) { index, program ->
                             var isFocused by remember { mutableStateOf(false) }
 
                             Box(
