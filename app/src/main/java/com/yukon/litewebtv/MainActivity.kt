@@ -3,6 +3,7 @@ package com.yukon.litewebtv
 import android.os.Bundle
 import android.util.Log
 import android.view.KeyEvent
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -12,17 +13,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.yukon.litewebtv.engine.LiteWebViewEngine
 import com.yukon.litewebtv.ui.components.ChannelSidebar
 import com.yukon.litewebtv.ui.components.LoadingCurtain
+import com.yukon.litewebtv.ui.components.OsdTitle
 import com.yukon.litewebtv.ui.components.ProgramSidebar
 import com.yukon.litewebtv.ui.theme.LiteWebTVTheme
 import com.yukon.litewebtv.ui.theme.PureBlack
@@ -37,12 +42,17 @@ class MainActivity : ComponentActivity() {
 
                 val isLoading by viewModel.isLoading.collectAsState()
                 val currentChannelName by viewModel.currentChannelName.collectAsState()
+                val currentProgramTitle by viewModel.currentProgramTitle.collectAsState() // 订阅当前节目名
                 val channels by viewModel.channels.collectAsState()
                 val programs by viewModel.programs.collectAsState()
                 val showChannelSidebar by viewModel.showChannelSidebar.collectAsState()
                 val showProgramSidebar by viewModel.showProgramSidebar.collectAsState()
+                val showOsd by viewModel.showOsd.collectAsState()
 
                 val rootFocusRequester = remember { FocusRequester() }
+                val context = LocalContext.current
+
+                var backPressedTime by remember { mutableLongStateOf(0L) }
 
                 LaunchedEffect(Unit) {
                     rootFocusRequester.requestFocus()
@@ -89,7 +99,16 @@ class MainActivity : ComponentActivity() {
                                     KeyEvent.KEYCODE_BACK -> {
                                         if (showChannelSidebar) { viewModel.toggleChannelSidebar(false); true }
                                         else if (showProgramSidebar) { viewModel.toggleProgramSidebar(false); true }
-                                        else false
+                                        else {
+                                            val currentTime = System.currentTimeMillis()
+                                            if (currentTime - backPressedTime > 2000) {
+                                                Toast.makeText(context, "再按一次返回键退出", Toast.LENGTH_SHORT).show()
+                                                backPressedTime = currentTime
+                                                true
+                                            } else {
+                                                false
+                                            }
+                                        }
                                     }
                                     else -> false
                                 }
@@ -109,7 +128,7 @@ class MainActivity : ComponentActivity() {
                     ChannelSidebar(
                         isVisible = showChannelSidebar,
                         channels = channels,
-                        currentChannelName = currentChannelName, // 补全状态下发
+                        currentChannelName = currentChannelName,
                         onChannelSelected = { channel ->
                             viewModel.switchToChannel(channel)
                         }
@@ -117,6 +136,9 @@ class MainActivity : ComponentActivity() {
 
                     ProgramSidebar(isVisible = showProgramSidebar, programs = programs)
                     LoadingCurtain(isVisible = isLoading, channelName = currentChannelName)
+
+                    // 【核心修改】：传入动态获取到的当前节目名
+                    OsdTitle(isVisible = showOsd, programTitle = currentProgramTitle)
                 }
             }
         }
